@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vertical-video-preflight"
+version = "0.2.0"
+description = "Offline checks for vertical video plans and media"
+requires-python = ">=3.10"
+readme = "README.md"
+
+[project.scripts]
+vertical-check = "preflight:main"
+
+[tool.setuptools]
+py-modules = ["preflight", "vertical_media"]

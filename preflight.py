@@ -1,7 +1,11 @@
 """Offline review of vertical video plans. Python 3.10+."""
 import json
 import math
+import argparse
+import subprocess
 import sys
+
+from vertical_media import digest, inspect_media, subtitles
 from pathlib import Path
 
 
@@ -44,12 +48,36 @@ def check(plan):
     return errors
 
 
-if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        sys.exit("Usage: python preflight.py plan.json")
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("plan", type=Path)
+    parser.add_argument("--video", type=Path)
+    parser.add_argument("--audio", action="store_true")
+    parser.add_argument("--subtitles", type=Path)
+    parser.add_argument("--compare", action="append", type=Path, default=[])
+    args = parser.parse_args(argv)
+    if (args.audio or args.compare) and not args.video:
+        parser.error("--audio and --compare require --video")
+    report = {}
     try:
-        issues = check(json.loads(Path(sys.argv[1]).read_text(encoding="utf-8-sig")))
-    except (OSError, ValueError, OverflowError) as exc:
-        sys.exit(str(exc))
-    print(json.dumps({"issues": issues}, indent=2))
-    sys.exit(int(bool(issues)))
+        plan = json.loads(args.plan.read_text(encoding="utf-8-sig"))
+        if args.subtitles and isinstance(plan, dict):
+            plan["captions"] = subtitles(args.subtitles)
+        issues = check(plan)
+        if args.video and isinstance(plan, dict) and number(plan.get("seconds")):
+            report["media"], extra = inspect_media(args.video, plan, args.audio)
+            issues.extend(extra)
+            if args.compare:
+                current = digest(args.video)
+                for i, other in enumerate(args.compare, 1):
+                    if digest(other) == current:
+                        issues.append(f"Exact duplicate of comparison {i}")
+    except (OSError, ValueError, OverflowError, KeyError, subprocess.TimeoutExpired) as exc:
+        print(json.dumps({"error": str(exc)}))
+        return 2
+    print(json.dumps({"issues": issues, **report}, indent=2))
+    return int(bool(issues))
+
+
+if __name__ == "__main__":
+    sys.exit(main())
